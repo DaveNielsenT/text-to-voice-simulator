@@ -34,6 +34,17 @@
                                     Choose File
                                 </button>
                             </div>
+                            <!-- Transcript Input -->
+                            <div class="transcript-input">
+                                <label for="transcriptInput">Transcript (Optional):</label>
+                                <textarea 
+                                    id="transcriptInput" 
+                                    placeholder="Type what you said in the audio file for better word-level segmentation..."
+                                    rows="3"
+                                ></textarea>
+                                <small>Leave blank for automatic segmentation, or type the transcript for precise word-level alignment</small>
+                            </div>
+                            
                             <div class="file-info" id="fileInfo" style="display: none;">
                                 <p><strong>Selected file:</strong> <span id="fileName"></span></p>
                                 <button class="btn btn-primary" onclick="uploadVoice()">

@@ -97,6 +97,13 @@ async function uploadVoice() {
     const formData = new FormData();
     formData.append('voice', file);
     formData.append('userId', currentUserId);
+    
+    // Add transcript if provided
+    const transcriptInput = document.getElementById('transcriptInput');
+    if (transcriptInput && transcriptInput.value.trim()) {
+        formData.append('transcript', transcriptInput.value.trim());
+        console.log('Including transcript:', transcriptInput.value.trim());
+    }
 
     showProcessingSection('Uploading and processing voice...');
     

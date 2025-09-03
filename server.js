@@ -73,8 +73,11 @@ app.post('/upload-voice', upload.single('voice'), async (req, res) => {
         
         console.log(`Processing voice file: ${filePath}`);
         
+        // Get transcript from request body
+        const transcript = req.body.transcript || null;
+        
         // Process the audio file to extract words
-        const words = await extractPhonemes(filePath);
+        const words = await extractPhonemes(filePath, transcript);
         
         // Generate individual word audio files for debugging
         const wordAudioFiles = await generateWordAudioFiles(words, userId);
@@ -126,12 +129,19 @@ app.post('/synthesize', async (req, res) => {
 });
 
 // Extract words from audio file using Montreal Forced Aligner
-async function extractPhonemes(audioFilePath) {
+async function extractPhonemes(audioFilePath, transcript) {
     return new Promise((resolve, reject) => {
         console.log('Starting MFA processing for:', audioFilePath);
+        if (transcript) {
+            console.log('Using transcript:', transcript);
+        }
         
         // Run the MFA processor Python script
-        const pythonProcess = spawn('python', ['mfa_processor.py', audioFilePath]);
+        const args = ['mfa_processor.py', audioFilePath];
+        if (transcript) {
+            args.push(transcript);
+        }
+        const pythonProcess = spawn('python', args);
         
         let stdout = '';
         let stderr = '';
@@ -155,24 +165,34 @@ async function extractPhonemes(audioFilePath) {
                     const mfaResults = JSON.parse(stdout);
                     
                     // Convert MFA results to our word format
-                    const words = mfaResults.map((segment, index) => ({
-                        start: segment.start,
-                        end: segment.end,
-                        duration: segment.duration,
-                        wordIndex: index,
-                        text: segment.text,
-                        confidence: segment.confidence,
-                        audioPath: segment.audio_path,
-                        features: {
-                            pitch: 120 + Math.random() * 200, // We'll extract real pitch later
-                            energy: 0.1 + Math.random() * 0.9,
-                            formants: [
-                                500 + Math.random() * 1000,
-                                1500 + Math.random() * 1000,
-                                2500 + Math.random() * 1000
-                            ]
+                    const words = mfaResults.map((segment, index) => {
+                        // Ensure the audio path is properly formatted
+                        let audioPath = segment.audio_path;
+                        if (audioPath) {
+                            // Convert Windows backslashes to forward slashes and make path absolute
+                            audioPath = path.resolve(audioPath.replace(/\\/g, '/'));
+                            console.log(`MFA segment ${index} audio path: ${audioPath}`);
                         }
-                    }));
+                        
+                        return {
+                            start: segment.start,
+                            end: segment.end,
+                            duration: segment.duration,
+                            wordIndex: index,
+                            text: segment.text,
+                            confidence: segment.confidence,
+                            audioPath: audioPath,
+                            features: {
+                                pitch: 120 + Math.random() * 200, // We'll extract real pitch later
+                                energy: 0.1 + Math.random() * 0.9,
+                                formants: [
+                                    500 + Math.random() * 1000,
+                                    1500 + Math.random() * 1000,
+                                    2500 + Math.random() * 1000
+                                ]
+                            }
+                        };
+                    });
                     
                     console.log(`MFA extracted ${words.length} words`);
                     resolve(words);
@@ -251,22 +271,36 @@ async function generateWordAudioFiles(words, userId) {
 // Create individual word audio file using MFA results
 async function createWordAudio(word, wordId) {
     return new Promise((resolve, reject) => {
+        console.log(`Creating word audio for ${wordId}:`, {
+            hasAudioPath: !!word.audioPath,
+            audioPath: word.audioPath,
+            text: word.text
+        });
+        
         // If we have an actual audio path from MFA, copy that file
         if (word.audioPath && fs.existsSync(word.audioPath)) {
+            console.log(`MFA audio file exists: ${word.audioPath}`);
             const outputPath = path.join(uploadsDir, `${wordId}.wav`);
+            console.log(`Copying to: ${outputPath}`);
             
             // Copy the MFA-generated audio segment
             fs.copyFile(word.audioPath, outputPath, (err) => {
                 if (err) {
                     console.error('Error copying MFA audio segment:', err);
+                    console.log('Falling back to sine wave generation');
                     // Fallback to generating sine wave
                     generateSineWaveAudio(word, wordId, resolve, reject);
                 } else {
-                    console.log(`MFA word audio copied: ${outputPath}`);
+                    console.log(`MFA word audio copied successfully: ${outputPath}`);
                     resolve(`/uploads/${wordId}.wav`);
                 }
             });
         } else {
+            console.log(`No MFA audio path or file doesn't exist. audioPath: ${word.audioPath}`);
+            if (word.audioPath) {
+                console.log(`File exists check: ${fs.existsSync(word.audioPath)}`);
+            }
+            console.log('Falling back to sine wave generation');
             // Fallback to generating sine wave if no MFA audio available
             generateSineWaveAudio(word, wordId, resolve, reject);
         }
