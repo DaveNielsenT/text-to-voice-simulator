@@ -77,7 +77,9 @@ app.post('/upload-voice', upload.single('voice'), async (req, res) => {
         const transcript = req.body.transcript || null;
         
         // Process the audio file to extract words
-        const words = await extractPhonemes(filePath, transcript);
+        const result = await extractPhonemes(filePath, transcript);
+        const words = result.words;
+        const transcription = result.transcription;
         
         // Generate individual word audio files for debugging
         const wordAudioFiles = await generateWordAudioFiles(words, userId);
@@ -90,6 +92,7 @@ app.post('/upload-voice', upload.single('voice'), async (req, res) => {
             message: 'Voice processed successfully',
             phonemeCount: words.length,
             wordAudioFiles: wordAudioFiles,
+            transcription: transcription,
             userId: userId
         });
         
@@ -162,7 +165,9 @@ async function extractPhonemes(audioFilePath, transcript) {
             if (code === 0) {
                 try {
                     // Parse the JSON output from MFA
-                    const mfaResults = JSON.parse(stdout);
+                    const mfaOutput = JSON.parse(stdout);
+                    const mfaResults = mfaOutput.segments || mfaOutput; // Handle both new and old formats
+                    const transcription = mfaOutput.transcription || null;
                     
                     // Convert MFA results to our word format
                     const words = mfaResults.map((segment, index) => {
@@ -195,24 +200,27 @@ async function extractPhonemes(audioFilePath, transcript) {
                     });
                     
                     console.log(`MFA extracted ${words.length} words`);
-                    resolve(words);
+                    resolve({ words, transcription });
                     
                 } catch (parseError) {
                     console.error('Error parsing MFA results:', parseError);
                     // Fallback to basic word generation
-                    resolve(generateBasicWords());
+                    const fallbackWords = generateBasicWords();
+                    resolve({ words: fallbackWords, transcription: null });
                 }
             } else {
                 console.error('MFA processing failed:', stderr);
                 // Fallback to basic word generation
-                resolve(generateBasicWords());
+                const fallbackWords = generateBasicWords();
+                resolve({ words: fallbackWords, transcription: null });
             }
         });
         
         pythonProcess.on('error', (error) => {
             console.error('Error spawning MFA process:', error);
             // Fallback to basic word generation
-            resolve(generateBasicWords());
+            const fallbackWords = generateBasicWords();
+            resolve({ words: fallbackWords, transcription: null });
         });
     });
 }

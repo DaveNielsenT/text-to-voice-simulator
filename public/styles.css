@@ -505,6 +505,34 @@ body {
     border: 1px solid #e2e8f0;
 }
 
+/* Transcription Section */
+.transcription-section {
+    margin-top: 2rem;
+}
+
+.transcription-content {
+    background: #f8f9fa;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 1.5rem;
+    margin-top: 1rem;
+    font-size: 1.1rem;
+    line-height: 1.6;
+    color: #495057;
+}
+
+.transcription-content .transcription-text {
+    font-weight: 500;
+    color: #212529;
+    margin-bottom: 1rem;
+}
+
+.transcription-content .confidence {
+    font-size: 0.9rem;
+    color: #6c757d;
+    font-style: italic;
+}
+
 /* Responsive Design */
 @media (max-width: 768px) {
     .container {

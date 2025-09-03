@@ -9,6 +9,9 @@ import os
 import shutil
 from pathlib import Path
 import subprocess
+import speech_recognition as sr
+import os
+import tempfile
 
 def get_audio_duration(audio_file_path):
     """
@@ -602,6 +605,169 @@ def create_simple_segments(audio_file_path):
         traceback.print_exc(file=sys.stderr)
         return None
 
+def transcribe_audio(audio_file_path):
+    """
+    Transcribe audio file to text using speech recognition.
+    Returns the transcribed text or None if transcription fails.
+    """
+    try:
+        # Convert audio to WAV format first (speech_recognition only supports WAV, AIFF, FLAC)
+        print(f"Converting audio to WAV format for transcription...", file=sys.stderr)
+        
+        # Create temporary WAV file
+        temp_wav = Path(audio_file_path).parent / f"temp_transcribe_{Path(audio_file_path).stem}.wav"
+        
+        # Convert using ffmpeg
+        convert_cmd = [
+            'ffmpeg', '-i', str(audio_file_path), 
+            '-acodec', 'pcm_s16le', '-ar', '16000', '-ac', '1',
+            '-y', str(temp_wav)
+        ]
+        
+        result = subprocess.run(convert_cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(f"FFmpeg conversion failed: {result.stderr}", file=sys.stderr)
+            return None
+        
+        print(f"Audio converted to WAV: {temp_wav}", file=sys.stderr)
+        
+        # Initialize recognizer
+        recognizer = sr.Recognizer()
+        
+        # Load the converted WAV file
+        with sr.AudioFile(str(temp_wav)) as source:
+            # Read the audio data
+            audio_data = recognizer.record(source)
+            
+            # Perform transcription using Google's speech recognition
+            # Note: This requires an internet connection
+            text = recognizer.recognize_google(audio_data)
+            
+            print(f"Transcription successful: {text}", file=sys.stderr)
+            
+            # Clean up temporary file with retry logic
+            try:
+                temp_wav.unlink()
+                print("Temporary WAV file cleaned up successfully", file=sys.stderr)
+            except Exception as cleanup_error:
+                print(f"Warning: Could not clean up temporary file: {cleanup_error}", file=sys.stderr)
+                # Try again after a short delay
+                import time
+                time.sleep(0.1)
+                try:
+                    temp_wav.unlink()
+                    print("Temporary WAV file cleaned up on retry", file=sys.stderr)
+                except:
+                    print("Could not clean up temporary file, will be removed on system restart", file=sys.stderr)
+            
+            return text
+            
+    except sr.UnknownValueError:
+        print("Speech recognition could not understand the audio", file=sys.stderr)
+        # Clean up temporary file even if transcription fails
+        if 'temp_wav' in locals() and temp_wav.exists():
+            temp_wav.unlink()
+        return None
+    except sr.RequestError as e:
+        print(f"Could not request results from speech recognition service; {e}", file=sys.stderr)
+        # Clean up temporary file even if transcription fails
+        if 'temp_wav' in locals() and temp_wav.exists():
+            temp_wav.unlink()
+        return None
+    except Exception as e:
+        print(f"Error during transcription: {e}", file=sys.stderr)
+        # Clean up temporary file even if transcription fails
+        if 'temp_wav' in locals() and temp_wav.exists():
+            temp_wav.unlink()
+        return None
+
+def create_intelligent_word_segments_with_transcript(audio_file_path, transcript):
+    """
+    Create intelligent word-level segments using the transcript for better text labels
+    """
+    try:
+        print(f"Creating intelligent word-level segments with transcript: {transcript}", file=sys.stderr)
+        
+        # Convert audio to WAV format for processing
+        audio_file = Path(audio_file_path)
+        uploads_dir = Path("uploads")
+        uploads_dir.mkdir(exist_ok=True)
+        
+        wav_path = uploads_dir / "intelligent_input.wav"
+        convert_cmd = [
+            'ffmpeg', '-i', str(audio_file_path),
+            '-c:a', 'pcm_s16le',
+            '-ar', '22050',
+            '-ac', '1',
+            '-y',
+            str(wav_path)
+        ]
+        
+        print(f"Converting audio for intelligent segmentation: {' '.join(convert_cmd)}", file=sys.stderr)
+        subprocess.run(convert_cmd, check=True)
+        
+        # Get audio duration
+        duration = get_audio_duration(str(wav_path))
+        if not duration:
+            print("Could not determine audio duration", file=sys.stderr)
+            return None
+        
+        # Split transcript into words
+        words = transcript.split()
+        num_words = len(words)
+        
+        # Create segments based on actual words in transcript
+        segments = []
+        segment_duration = duration / num_words if num_words > 0 else 1.0
+        
+        for i, word in enumerate(words):
+            start_time = i * segment_duration
+            end_time = min((i + 1) * segment_duration, duration)
+            
+            # Create segment filename
+            segment_filename = f"word_{i:03d}_{word.lower()}.wav"
+            segment_path = uploads_dir / segment_filename
+            
+            print(f"Creating transcript-based segment {i}: '{word}' from {start_time:.2f}s to {end_time:.2f}s", file=sys.stderr)
+            
+            # Split audio using ffmpeg
+            split_cmd = [
+                'ffmpeg', '-i', str(wav_path),
+                '-ss', str(start_time),
+                '-t', str(end_time - start_time),
+                '-c:a', 'pcm_s16le',
+                '-ar', '22050',
+                '-ac', '1',
+                '-y',
+                str(segment_path)
+            ]
+            
+            subprocess.run(split_cmd, check=True)
+            
+            # Create segment info
+            segment_info = {
+                "start": start_time,
+                "end": end_time,
+                "duration": end_time - start_time,
+                "text": word,
+                "confidence": 0.9,
+                "audio_path": str(segment_path.absolute())
+            }
+            
+            segments.append(segment_info)
+            print(f"Created transcript-based word segment: {segment_path}", file=sys.stderr)
+        
+        # Clean up temporary WAV file
+        wav_path.unlink()
+        
+        return segments
+        
+    except Exception as e:
+        print(f"Error creating transcript-based word segments: {e}", file=sys.stderr)
+        import traceback
+        traceback.print_exc(file=sys.stderr)
+        return None
+
 def main():
     """
     Main function - called from Node.js server
@@ -617,10 +783,24 @@ def main():
         print(f"Audio file not found: {audio_file_path}", file=sys.stderr)
         sys.exit(1)
     
+    # If no transcript provided, try to transcribe the audio
+    if transcript is None:
+        print("No transcript provided, attempting to transcribe audio...", file=sys.stderr)
+        transcript = transcribe_audio(audio_file_path)
+        if transcript:
+            print(f"Auto-transcription successful: {transcript}", file=sys.stderr)
+        else:
+            print("Auto-transcription failed, using intelligent word-level segmentation...", file=sys.stderr)
+    
     # Try MFA word-level processing first
     if transcript:
         print(f"Using MFA for word-level alignment with transcript: {transcript}", file=sys.stderr)
         segments = process_with_mfa(audio_file_path, transcript)
+        
+        # If MFA fails but we have a transcript, create intelligent segments with transcript
+        if not segments and transcript:
+            print("MFA failed, creating intelligent segments with transcript...", file=sys.stderr)
+            segments = create_intelligent_word_segments_with_transcript(audio_file_path, transcript)
     else:
         print("No transcript provided, using intelligent word-level segmentation...", file=sys.stderr)
         # Even without transcript, try to create word-level segments
@@ -632,8 +812,13 @@ def main():
         segments = create_simple_segments(audio_file_path)
     
     if segments:
+        # Create output with segments and transcription
+        output = {
+            "segments": segments,
+            "transcription": transcript
+        }
         # Output JSON for Node.js to parse
-        print(json.dumps(segments))
+        print(json.dumps(output))
         sys.exit(0)
     else:
         print("Failed to create segments", file=sys.stderr)

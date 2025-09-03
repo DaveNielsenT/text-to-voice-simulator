@@ -121,6 +121,11 @@ async function uploadVoice() {
             showSynthesisSection();
             showAnalysisSection(result.phonemeCount);
             
+            // Show transcription if available
+            if (result.transcription) {
+                showTranscriptionSection(result.transcription);
+            }
+            
             // Show individual word audio files if available
             if (result.wordAudioFiles && result.wordAudioFiles.length > 0) {
                 showWordFilesSection(result.wordAudioFiles);
@@ -366,6 +371,22 @@ function showAnalysisSection(count) {
     
     analysisSection.style.display = 'block';
     analysisSection.classList.add('fade-in');
+}
+
+// Transcription Functions
+function showTranscriptionSection(transcription) {
+    const transcriptionSection = document.getElementById('transcriptionSection');
+    const transcriptionContent = document.getElementById('transcriptionContent');
+    
+    if (transcription) {
+        transcriptionContent.innerHTML = `
+            <div class="transcription-text">"${transcription}"</div>
+            <div class="confidence">Transcribed using Google Speech Recognition</div>
+        `;
+        transcriptionSection.style.display = 'block';
+        transcriptionSection.classList.add('fade-in');
+        transcriptionSection.scrollIntoView({ behavior: 'smooth' });
+    }
 }
 
 // Word Files Functions
