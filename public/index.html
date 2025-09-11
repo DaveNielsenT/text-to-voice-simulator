@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phoneme Voice Simulator</title>
+    <link rel="stylesheet" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1><i class="fas fa-microphone-alt"></i> Phoneme Voice Simulator</h1>
+            <p>Upload or record your voice to create a personalized text-to-speech system</p>
+        </header>
+
+        <main class="main-content">
+            <!-- Voice Input Section -->
+            <section class="voice-input-section">
+                <div class="card">
+                    <h2><i class="fas fa-upload"></i> Voice Sample</h2>
+                    <p>Upload an audio file or record your voice to extract phonetic sounds</p>
+                    
+                    <div class="input-methods">
+                        <!-- File Upload -->
+                        <div class="input-method">
+                            <h3>Upload Audio File</h3>
+                            <div class="file-upload-area" id="fileUploadArea">
+                                <i class="fas fa-cloud-upload-alt"></i>
+                                <p>Drag & drop audio file here or click to browse</p>
+                                <input type="file" id="audioFile" accept="audio/*" hidden>
+                                <button class="btn btn-secondary" onclick="document.getElementById('audioFile').click()">
+                                    Choose File
+                                </button>
+                            </div>
+                            <div class="file-info" id="fileInfo" style="display: none;">
+                                <p><strong>Selected file:</strong> <span id="fileName"></span></p>
+                                <button class="btn btn-primary" onclick="uploadVoice()">
+                                    <i class="fas fa-cog"></i> Process Voice
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Voice Recording -->
+                        <div class="input-method">
+                            <h3>Record Voice</h3>
+                            <div class="recording-controls">
+                                <button class="btn btn-record" id="recordBtn" onclick="toggleRecording()">
+                                    <i class="fas fa-microphone"></i> Start Recording
+                                </button>
+                                <div class="recording-status" id="recordingStatus" style="display: none;">
+                                    <div class="recording-indicator">
+                                        <div class="pulse"></div>
+                                        Recording...
+                                    </div>
+                                    <button class="btn btn-stop" onclick="stopRecording()">
+                                        <i class="fas fa-stop"></i> Stop
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="recording-info" id="recordingInfo" style="display: none;">
+                                <p><strong>Duration:</strong> <span id="recordingDuration">0:00</span></p>
+                                <button class="btn btn-primary" onclick="processRecording()">
+                                    <i class="fas fa-cog"></i> Process Recording
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Processing Status -->
+            <section class="processing-section" id="processingSection" style="display: none;">
+                <div class="card">
+                    <h2><i class="fas fa-cogs"></i> Processing Voice</h2>
+                    <div class="processing-status">
+                        <div class="spinner"></div>
+                        <p id="processingMessage">Extracting phonetic sounds...</p>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="progressFill"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Text Synthesis Section -->
+            <section class="synthesis-section" id="synthesisSection" style="display: none;">
+                <div class="card">
+                    <h2><i class="fas fa-magic"></i> Text to Speech</h2>
+                    <p>Enter text to synthesize using your voice</p>
+                    
+                    <div class="text-input-area">
+                        <textarea 
+                            id="textInput" 
+                            placeholder="Enter the text you want to convert to speech..."
+                            rows="4"
+                        ></textarea>
+                        <div class="text-controls">
+                            <button class="btn btn-primary" onclick="synthesizeSpeech()">
+                                <i class="fas fa-play"></i> Synthesize Speech
+                            </button>
+                            <button class="btn btn-secondary" onclick="clearText()">
+                                <i class="fas fa-trash"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="synthesis-result" id="synthesisResult" style="display: none;">
+                        <h3>Generated Speech</h3>
+                        <audio id="synthesizedAudio" controls></audio>
+                        <div class="audio-controls">
+                            <button class="btn btn-secondary" onclick="downloadAudio()">
+                                <i class="fas fa-download"></i> Download
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Phoneme Analysis -->
+            <section class="analysis-section" id="analysisSection" style="display: none;">
+                <div class="card">
+                    <h2><i class="fas fa-chart-bar"></i> Phoneme Analysis</h2>
+                    <div class="analysis-grid">
+                        <div class="analysis-item">
+                            <h4>Total Phonemes</h4>
+                            <span id="phonemeCount">0</span>
+                        </div>
+                        <div class="analysis-item">
+                            <h4>Average Pitch</h4>
+                            <span id="avgPitch">0 Hz</span>
+                        </div>
+                        <div class="analysis-item">
+                            <h4>Voice Quality</h4>
+                            <span id="voiceQuality">Good</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Individual Word Audio Files -->
+            <section class="word-files-section" id="wordFilesSection" style="display: none;">
+                <div class="card">
+                    <h2><i class="fas fa-music"></i> Individual Word Audio Files</h2>
+                    <p>Listen to each extracted word segment individually:</p>
+                    <div class="word-files-grid" id="wordFilesGrid">
+                        <!-- Individual word audio files will be displayed here -->
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Status Messages -->
+        <div class="status-messages" id="statusMessages"></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
